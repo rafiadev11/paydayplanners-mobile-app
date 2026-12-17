@@ -1,3 +1,4 @@
+import { goalStatusUpdate } from "@features/goals/goal-status";
 import { trackRetention } from "@features/retention/tracking";
 import { api } from "@shared/api/client";
 import { addDaysToIsoDate, todayInAppTimezone } from "@shared/lib/timezone";
@@ -657,6 +658,19 @@ export async function updateSavingsGoal(
   );
 
   return item(data);
+}
+
+export async function setSavingsGoalActive(
+  id: SavingsGoal["id"],
+  active: boolean,
+) {
+  const goal = await fetchSavingsGoal(id);
+  const input = goalStatusUpdate(goal, active);
+  return input ? updateSavingsGoal(id, input) : goal;
+}
+
+export async function deleteSavingsGoal(id: SavingsGoal["id"]) {
+  await api.delete(`/api/v1/savings-goals/${id}`);
 }
 
 export type SavingsContribution = {

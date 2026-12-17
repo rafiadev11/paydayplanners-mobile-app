@@ -1,6 +1,6 @@
 import { randomUUID } from "expo-crypto";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { useCallback, useRef, useState } from "react";
 import {
   Alert,
@@ -12,6 +12,8 @@ import {
   View,
 } from "react-native";
 import {
+  deleteSavingsGoal,
+  setSavingsGoalActive,
   fetchDashboard,
   fetchSavingsGoal,
   fetchSavingsContributions,
@@ -24,6 +26,7 @@ import {
   savingsPaydays,
   mergeContributionPage,
 } from "@features/goals/savings-paydays";
+import { GoalActions } from "@features/goals/goal-actions";
 import { GoalProgressBlock } from "@features/goals/goal-progress";
 import { createHistoryPagination } from "@features/goals/history-pagination";
 import { getApiErrorMessage } from "@shared/lib/api-error";
@@ -50,6 +53,7 @@ type Planned = NonNullable<SavingsGoal["contributions"]>[number];
 export default function SavingsActivityScreen() {
   const { id, add } = useLocalSearchParams<{ id: string; add?: string }>();
   const router = useRouter();
+  const navigation = useNavigation();
   const [goal, setGoal] = useState<SavingsGoal | null>(null);
   const [history, setHistory] = useState<SavingsContribution[]>([]);
   const [historyCursor, setHistoryCursor] = useState<string | null>(null);
@@ -57,6 +61,7 @@ export default function SavingsActivityScreen() {
   const historyLoading = useRef(false);
   const historyPagination = useRef(createHistoryPagination());
   const [visiblePaydays, setVisiblePaydays] = useState(6);
+  const [recent, setRecent] = useState<Planned[]>([]);
   const [planned, setPlanned] = useState<Planned[]>([]);
   const [form, setForm] = useState<{
     paycheck?: Planned;
@@ -92,13 +97,10 @@ export default function SavingsActivityScreen() {
       setGoal(nextGoal);
       setHistoryCursor(entries.nextCursor);
       setHistory(entries.entries);
+      setRecent(entries.recentPaychecks);
       setPlanned(
-        savingsPaydays(
-          entries.recentPaychecks,
-          dashboard?.savings_goals.find((g) => String(g.id) === id)
-            ?.contributions ?? [],
-          entries.entries,
-        ),
+        dashboard?.savings_goals.find((g) => String(g.id) === id)
+          ?.contributions ?? [],
       );
       setError(
         dashboard
@@ -192,6 +194,36 @@ export default function SavingsActivityScreen() {
       setBusy(false);
     }
   };
+  const manage = async (action: "toggle" | "delete") => {
+    if (!goal || locked.current || String(goal.id) !== id) return;
+    locked.current = true;
+    setBusy(true);
+    setError(null);
+    setNotice("");
+    try {
+      if (action === "delete") {
+        await deleteSavingsGoal(goal.id);
+        historyPagination.current.restart();
+        if (!navigation.isFocused()) return;
+        if (router.canGoBack()) router.back();
+        else router.replace("/money?tab=goals");
+        return;
+      }
+      const updated = await setSavingsGoalActive(goal.id, !goal.is_active);
+      setGoal(updated);
+      await load();
+    } catch (e) {
+      const message = getApiErrorMessage(e);
+      setError(
+        message === "Network Error"
+          ? "Couldn’t confirm the change. Check your connection and reopen the goal to see its latest status."
+          : message,
+      );
+    } finally {
+      locked.current = false;
+      setBusy(false);
+    }
+  };
   if (!goal)
     return error ? (
       <ErrorState
@@ -202,13 +234,7 @@ export default function SavingsActivityScreen() {
     ) : (
       <LoadingState label="Loading savings" />
     );
-  const outstanding = planned.filter(
-    (p) =>
-      !history.some(
-        (h) =>
-          String(h.paycheck_occurrence_id) === String(p.paycheck_occurrence_id),
-      ),
-  );
+  const outstanding = savingsPaydays(recent, planned, history, goal.is_active);
   return (
     <KeyboardAvoidingView
       style={styles.screen}
@@ -248,6 +274,15 @@ export default function SavingsActivityScreen() {
           <Text accessibilityRole="alert" style={styles.error}>
             {error}
           </Text>
+        )}
+        {!form && (
+          <GoalActions
+            key={goal.id}
+            goal={goal}
+            busy={busy}
+            onToggle={() => void manage("toggle")}
+            onDelete={() => void manage("delete")}
+          />
         )}
         {form ? (
           <SurfaceCard>
@@ -294,7 +329,7 @@ export default function SavingsActivityScreen() {
               }}
             />
           </SurfaceCard>
-        ) : (
+        ) : goal.is_active || outstanding.length > 0 ? (
           <SurfaceCard>
             <SectionTitle
               title="Payday savings"
@@ -330,13 +365,12 @@ export default function SavingsActivityScreen() {
             )}
             {!outstanding.length && (
               <Text style={styles.body}>
-                {goal.is_completed
-                  ? "You have reached your goal."
-                  : "No payday savings planned in this window. You can still add savings above."}
+                No payday savings planned in this window. You can still add
+                savings above.
               </Text>
             )}
           </SurfaceCard>
-        )}
+        ) : null}
         <SurfaceCard>
           <SectionTitle
             title="Savings history"

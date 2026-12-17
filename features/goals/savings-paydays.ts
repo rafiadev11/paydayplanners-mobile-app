@@ -6,12 +6,14 @@ export function savingsPaydays(
   recent: Payday[],
   planned: Payday[],
   history: SavingsContribution[],
+  isActive = true,
 ): Payday[] {
   const recorded = new Set(
     history.map((entry) => String(entry.paycheck_occurrence_id)),
   );
   const unique = new Map<string, Payday>();
-  for (const payday of [...recent, ...planned]) {
+  const eligible = isActive ? [...recent, ...planned] : recent;
+  for (const payday of eligible) {
     const id = String(payday.paycheck_occurrence_id);
     if (!recorded.has(id) && !unique.has(id)) unique.set(id, payday);
   }
