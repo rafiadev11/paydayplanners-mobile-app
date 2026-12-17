@@ -106,10 +106,7 @@ export function GoalsSegment() {
             onPress={() => {
               router.push(`/savings-goals/activity?id=${goal.id}`);
             }}
-            style={({ pressed }) => [
-              goal.is_active ? null : styles.cardDimmed,
-              pressed ? styles.cardPressed : null,
-            ]}
+            style={({ pressed }) => [pressed ? styles.cardPressed : null]}
           >
             <GoalProgressBlock context={context} goal={goal} />
           </Pressable>
@@ -132,9 +129,6 @@ export function GoalsSegment() {
 const styles = StyleSheet.create({
   rows: {
     gap: theme.spacing.md,
-  },
-  cardDimmed: {
-    opacity: 0.6,
   },
   cardPressed: {
     opacity: 0.84,
