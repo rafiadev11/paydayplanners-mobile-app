@@ -19,6 +19,24 @@ it("keeps an unconfirmed past payday available alongside future plans", () => {
   assert.deepEqual(savingsPaydays([recent], [future], []), [recent, future]);
   assert.deepEqual(savingsPaydays([recent], [], []), [recent]);
 });
+it("hides cached plans immediately on pause but retains past paydays for manual logging", () => {
+  const past = {
+    paycheck_occurrence_id: 1,
+    occurrence_date: "2026-01-02",
+    amount: "",
+  };
+  const upcoming = {
+    paycheck_occurrence_id: 2,
+    occurrence_date: "2026-01-16",
+    amount: "100.00",
+  };
+  assert.deepEqual(savingsPaydays([past], [upcoming], [], false), [past]);
+  assert.deepEqual(savingsPaydays([past], [upcoming], [], true), [
+    past,
+    upcoming,
+  ]);
+});
+
 it("hides confirmed paydays, removes overlapping plans, and restores undone entries", () => {
   const payday = {
     paycheck_occurrence_id: 1,

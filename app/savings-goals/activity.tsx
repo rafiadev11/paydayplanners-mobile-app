@@ -61,6 +61,7 @@ export default function SavingsActivityScreen() {
   const historyLoading = useRef(false);
   const historyPagination = useRef(createHistoryPagination());
   const [visiblePaydays, setVisiblePaydays] = useState(6);
+  const [recent, setRecent] = useState<Planned[]>([]);
   const [planned, setPlanned] = useState<Planned[]>([]);
   const [form, setForm] = useState<{
     paycheck?: Planned;
@@ -96,15 +97,10 @@ export default function SavingsActivityScreen() {
       setGoal(nextGoal);
       setHistoryCursor(entries.nextCursor);
       setHistory(entries.entries);
+      setRecent(entries.recentPaychecks);
       setPlanned(
-        savingsPaydays(
-          entries.recentPaychecks,
-          nextGoal.is_active
-            ? (dashboard?.savings_goals.find((g) => String(g.id) === id)
-                ?.contributions ?? [])
-            : [],
-          entries.entries,
-        ),
+        dashboard?.savings_goals.find((g) => String(g.id) === id)
+          ?.contributions ?? [],
       );
       setError(
         dashboard
@@ -238,13 +234,7 @@ export default function SavingsActivityScreen() {
     ) : (
       <LoadingState label="Loading savings" />
     );
-  const outstanding = planned.filter(
-    (p) =>
-      !history.some(
-        (h) =>
-          String(h.paycheck_occurrence_id) === String(p.paycheck_occurrence_id),
-      ),
-  );
+  const outstanding = savingsPaydays(recent, planned, history, goal.is_active);
   return (
     <KeyboardAvoidingView
       style={styles.screen}
@@ -375,9 +365,8 @@ export default function SavingsActivityScreen() {
             )}
             {!outstanding.length && (
               <Text style={styles.body}>
-                {goal.is_completed
-                  ? "You have reached your goal."
-                  : "No payday savings planned in this window. You can still add savings above."}
+                No payday savings planned in this window. You can still add
+                savings above.
               </Text>
             )}
           </SurfaceCard>
